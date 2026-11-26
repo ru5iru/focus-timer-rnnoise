@@ -1,0 +1,30 @@
+# Local test runs, browser recordings, screenshots, and reports
+/output/
+/.playwright-cli/
+/test-results/
+/playwright-report/
+/coverage/
+/audio-recording-*.mp4
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*~
+
+# Local dependencies and Python caches
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local environment settings and secrets
+.env
+.env.*
+!.env.example
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

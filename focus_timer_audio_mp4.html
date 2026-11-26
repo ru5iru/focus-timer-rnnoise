@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Picture-in-Picture Focus Timer</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #101827;
+      color: #f8fafc;
+    }
+    main {
+      width: min(100%, 480px);
+      padding: 28px;
+      border: 1px solid #334155;
+      border-radius: 24px;
+      background: #172235;
+      box-shadow: 0 20px 60px #0005;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.5rem; }
+    .hint { margin: 0 0 24px; color: #b7c4d8; line-height: 1.5; }
+    .timer {
+      margin: 18px 0;
+      font-size: clamp(3.5rem, 16vw, 5.5rem);
+      font-variant-numeric: tabular-nums;
+      font-weight: 750;
+      letter-spacing: -0.06em;
+      text-align: center;
+    }
+    .status { min-height: 1.5em; text-align: center; color: #a8b8ce; }
+    .controls, .presets {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    button, input {
+      font: inherit;
+      border-radius: 12px;
+      border: 1px solid #475569;
+      padding: 11px 14px;
+    }
+    button {
+      cursor: pointer;
+      color: #f8fafc;
+      background: #26364e;
+    }
+    button:hover { filter: brightness(1.15); }
+    button.primary { background: #2563eb; border-color: #3b82f6; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .custom-time {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      margin-top: 18px;
+    }
+    input {
+      width: 90px;
+      color: inherit;
+      background: #0f172a;
+    }
+    label { color: #cbd5e1; }
+    .note { margin: 22px 0 0; color: #94a3b8; font-size: .9rem; line-height: 1.5; }
+    .audio-button {
+      min-width: 44px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 50%;
+      font-weight: 800;
+      letter-spacing: .02em;
+    }
+    .audio-button.is-recording {
+      background: #b91c1c;
+      border-color: #ef4444;
+      box-shadow: 0 0 0 3px #ef444433;
+    }
+    .noise-option { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 18px; }
+    .noise-option input { width: 18px; height: 18px; accent-color: #60a5fa; }
+    .noise-option label { cursor: pointer; }
+    .option-hint { margin: 8px 0 0; text-align: center; color: #a8b8ce; font-size: .9rem; line-height: 1.5; }
+    .pip-body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: #101827;
+      color: #f8fafc;
+      font-family: system-ui, sans-serif;
+    }
+    .pip-card { width: 100%; text-align: center; }
+    .pip-title { margin: 0; color: #a8b8ce; font-size: 14px; font-weight: 600; }
+    .pip-time {
+      margin: 12px 0;
+      font-size: clamp(42px, 17vw, 64px);
+      font-weight: 800;
+      letter-spacing: -0.06em;
+      font-variant-numeric: tabular-nums;
+    }
+    .pip-status { min-height: 20px; margin: 0 0 12px; color: #a8b8ce; font-size: 12px; }
+    .pip-controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+    .pip-controls button { padding: 9px 12px; font-size: 13px; }
+    .pip-controls .primary { background: #2563eb; }
+    .pip-small { margin-top: 12px; color: #94a3b8; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Focus Timer</h1>
+    <p class="hint">A simple countdown timer that you can pop out into a floating Picture-in-Picture window.</p>
+
+    <div class="timer" id="mainTime" role="timer" aria-live="off">25:00</div>
+    <div class="status" id="mainStatus">Ready to focus</div>
+
+    <div class="controls">
+      <button class="primary" id="mainStart">Start</button>
+      <button id="mainReset">Reset</button>
+      <button class="audio-button" id="audioToggle" title="Start audio recording" aria-label="Start audio recording">A</button>
+      <button id="openPip">Open floating timer</button>
+    </div>
+
+    <div class="presets" aria-label="Timer presets">
+      <button data-minutes="5">5 min</button>
+      <button data-minutes="15">15 min</button>
+      <button data-minutes="25">25 min</button>
+      <button data-minutes="45">45 min</button>
+    </div>
+
+    <div class="custom-time">
+      <label for="minutesInput">Custom minutes</label>
+      <input id="minutesInput" type="number" min="1" max="180" value="25">
+      <button id="setCustom">Set</button>
+    </div>
+
+    <div class="noise-option">
+      <input type="checkbox" id="aiNoiseSuppression" checked>
+      <label for="aiNoiseSuppression">AI noise suppression (RNNoise)</label>
+    </div>
+
+    <div class="noise-option">
+      <input type="checkbox" id="autoSaveSections" aria-describedby="autoSaveHint">
+      <label for="autoSaveSections">Auto-save every 5 minutes</label>
+    </div>
+    <p class="option-hint" id="autoSaveHint">Downloads separate MP4 files. Allow multiple downloads if prompted.</p>
+
+    <p class="note" id="supportNote" role="status" aria-live="polite">AI noise suppression targets fan, AC, hum, typing and traffic noise. Audio stays on your device. Run this page on HTTPS or localhost and allow microphone access.</p>
+  </main>
+
+  <script>
+    (() => {
+      const mainTime = document.getElementById('mainTime');
+      const mainStatus = document.getElementById('mainStatus');
+      const mainStart = document.getElementById('mainStart');
+      const mainReset = document.getElementById('mainReset');
+      const openPipButton = document.getElementById('openPip');
+      const minutesInput = document.getElementById('minutesInput');
+      const supportNote = document.getElementById('supportNote');
+      const audioToggle = document.getElementById('audioToggle');
+      const aiNoiseSuppression = document.getElementById('aiNoiseSuppression');
+      const autoSaveSections = document.getElementById('autoSaveSections');
+      const AUTO_SAVE_INTERVAL_MS = 5 * 60 * 1000;
+
+      let mediaRecorder = null;
+      let recordingSession = null;
+      let microphoneStream = null;
+      let recordingStream = null;
+      let audioContext = null;
+      let rnnoiseNode = null;
+      let audioSource = null;
+      let isStartingRecording = false;
+      let pipAudioToggle = null;
+
+      let remaining = 25 * 60;
+      let initialDuration = remaining;
+      let running = false;
+      let deadline = 0;
+      let intervalId = null;
+      let pipWindow = null;
+      let pipElements = null;
+
+      const formatTime = (seconds) => {
+        const safe = Math.max(0, Math.ceil(seconds));
+        const mins = Math.floor(safe / 60);
+        const secs = safe % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      };
+
+      function currentRemaining() {
+        return running ? Math.max(0, (deadline - Date.now()) / 1000) : remaining;
+      }
+
+      function render() {
+        remaining = currentRemaining();
+        const time = formatTime(remaining);
+        mainTime.textContent = time;
+        mainStart.textContent = running ? 'Pause' : 'Start';
+        mainStatus.textContent = remaining <= 0
+          ? 'Time is up!'
+          : running ? 'Focus session in progress' : 'Ready to focus';
+
+        if (pipElements && pipWindow && !pipWindow.closed) {
+          pipElements.time.textContent = time;
+          pipElements.start.textContent = running ? 'Pause' : 'Start';
+          pipElements.status.textContent = remaining <= 0
+            ? 'Time is up!'
+            : running ? 'Focusing…' : 'Paused / ready';
+        }
+
+        if (remaining <= 0 && running) {
+          running = false;
+          remaining = 0;
+          clearInterval(intervalId);
+          intervalId = null;
+          render();
+          if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('Focus Timer', { body: 'Your timer has finished.' });
+          }
+        }
+      }
+
+      function start() {
+        if (running) {
+          remaining = currentRemaining();
+          running = false;
+          clearInterval(intervalId);
+          intervalId = null;
+        } else {
+          if (remaining <= 0) remaining = initialDuration;
+          running = true;
+          deadline = Date.now() + remaining * 1000;
+          intervalId = setInterval(render, 200);
+        }
+        render();
+      }
+
+      function reset() {
+        running = false;
+        clearInterval(intervalId);
+        intervalId = null;
+        remaining = initialDuration;
+        render();
+      }
+
+      function setDuration(minutes) {
+        const parsed = Number(minutes);
+        if (!Number.isFinite(parsed) || parsed < 1 || parsed > 180) {
+          alert('Enter a number of minutes between 1 and 180.');
+          return;
+        }
+        initialDuration = Math.round(parsed) * 60;
+        minutesInput.value = String(Math.round(parsed));
+        reset();
+      }
+
+      function updateAudioButton() {
+        const isRecording = mediaRecorder?.state === 'recording';
+        const busy = Boolean(recordingSession) || isStartingRecording;
+        aiNoiseSuppression.disabled = busy;
+        autoSaveSections.disabled = busy;
+        [audioToggle, pipAudioToggle].filter(Boolean).forEach(button => {
+          button.disabled = isStartingRecording || Boolean(recordingSession?.stopping);
+          button.classList.toggle('is-recording', isRecording);
+          button.title = isRecording ? 'Stop recording and save audio' : 'Start audio recording';
+          button.setAttribute('aria-label', button.title);
+          button.setAttribute('aria-pressed', String(isRecording));
+        });
+      }
+
+      async function releaseAudio() {
+        microphoneStream?.getTracks().forEach(track => track.stop());
+        recordingStream?.getTracks().forEach(track => track.stop());
+        microphoneStream = null;
+        recordingStream = null;
+        audioSource?.disconnect();
+        audioSource = null;
+        rnnoiseNode?.disconnect();
+        rnnoiseNode?.destroy();
+        rnnoiseNode = null;
+        if (audioContext) await audioContext.close().catch(() => {});
+        audioContext = null;
+      }
+
+      function downloadRecording(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      }
+
+      async function finishRecordingSession(session) {
+        if (session.finishing || recordingSession !== session) return;
+        session.finishing = true;
+        clearTimeout(session.timeoutId);
+        await releaseAudio();
+        mediaRecorder = null;
+        recordingSession = null;
+        supportNote.textContent = session.error || (session.automatic
+          ? `${session.savedParts} recording section${session.savedParts === 1 ? '' : 's'} sent to your browser Downloads.`
+          : 'Recording saved through your browser download.');
+        updateAudioButton();
+      }
+
+      function stopRecordingSession(session, error = null) {
+        if (session.stopping) return;
+        session.stopping = true;
+        session.error = error;
+        clearTimeout(session.timeoutId);
+        supportNote.textContent = error || 'Saving recording...';
+        for (const recorder of session.recorders) {
+          if (recorder.state !== 'inactive') recorder.stop();
+        }
+        updateAudioButton();
+        if (session.recorders.size === 0) void finishRecordingSession(session);
+      }
+
+      function startRecordingPart(session) {
+        // Each part needs its own MP4 header and finalized container. Arbitrary
+        // dataavailable chunks from one recorder are not standalone audio files.
+        const recorder = new MediaRecorder(recordingStream, { mimeType: session.mimeType });
+        const chunks = [];
+        const part = session.part + 1;
+
+        recorder.addEventListener('dataavailable', event => {
+          if (event.data?.size) chunks.push(event.data);
+        });
+        recorder.addEventListener('stop', () => {
+          session.recorders.delete(recorder);
+          try {
+            if (chunks.length) {
+              const blob = new Blob(chunks, { type: recorder.mimeType || session.mimeType });
+              const suffix = session.automatic ? `-part-${String(part).padStart(3, '0')}` : '';
+              downloadRecording(blob, `audio-recording-${session.timestamp}${suffix}.mp4`);
+              session.savedParts++;
+              chunks.length = 0;
+              if (!session.stopping) {
+                supportNote.textContent = `Section ${part} sent to Downloads. Recording section ${session.part}. Press A to stop and save.`;
+              }
+            }
+          } catch (error) {
+            session.error = `Could not download section ${part}: ${error.message}`;
+            stopRecordingSession(session, session.error);
+          }
+          // An old section finishing must not stop the new section or its mic.
+          if (recorder === mediaRecorder && !session.stopping) stopRecordingSession(session);
+          if (session.recorders.size === 0) void finishRecordingSession(session);
+        });
+        recorder.addEventListener('error', event => {
+          stopRecordingSession(session, `Recording error: ${event.error?.message || 'unknown error'}`);
+        });
+
+        recorder.start(250);
+        session.recorders.add(recorder);
+        session.part = part;
+        mediaRecorder = recorder;
+        if (session.automatic) {
+          session.timeoutId = setTimeout(() => {
+            if (recordingSession !== session || session.stopping) return;
+            try {
+              // Start the next encoder before finalizing the previous part.
+              // The microphone and RNNoise graph stay alive across the boundary.
+              startRecordingPart(session);
+              recorder.stop();
+            } catch (error) {
+              stopRecordingSession(session, `Auto-save stopped: ${error.message}`);
+            }
+          }, AUTO_SAVE_INTERVAL_MS);
+        }
+      }
+
+      async function createProcessedStream(stream) {
+        if (!window.AudioWorkletNode) {
+          throw new Error('AudioWorklet is not available in this browser.');
+        }
+        const { RnnoiseWorkletNode, loadRnnoise } = await import('./vendor/rnnoise.js');
+        // This RNNoise build expects 48 kHz input. Keep its context at 48 kHz.
+        audioContext = new AudioContext({ sampleRate: 48000 });
+        const wasmBinary = await loadRnnoise({
+          url: './vendor/rnnoise.wasm',
+          simdUrl: './vendor/rnnoise_simd.wasm'
+        });
+        await audioContext.audioWorklet.addModule('./vendor/rnnoise-worklet.js');
+        rnnoiseNode = new RnnoiseWorkletNode(audioContext, {
+          wasmBinary,
+          maxChannels: 1
+        });
+        // Mix stereo devices to mono before the single-channel processor.
+        rnnoiseNode.channelCount = 1;
+        rnnoiseNode.channelCountMode = 'explicit';
+        const destination = audioContext.createMediaStreamDestination();
+        destination.channelCount = 1;
+        audioSource = audioContext.createMediaStreamSource(stream);
+        audioSource.connect(rnnoiseNode);
+        rnnoiseNode.connect(destination);
+        await audioContext.resume();
+        return destination.stream;
+      }
+
+      async function toggleAudioRecording() {
+        if (isStartingRecording || recordingSession?.stopping) return;
+        if (mediaRecorder?.state === 'recording') {
+          stopRecordingSession(recordingSession);
+          return;
+        }
+
+        if (!window.isSecureContext || window.location.protocol === 'file:') {
+          supportNote.textContent = 'Open http://localhost:8305/focus_timer_audio_mp4.html with the local server running, or use HTTPS, then allow microphone access.';
+          return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+          supportNote.textContent = 'Audio recording is not supported in this browser.';
+          return;
+        }
+
+        const mimeType = ['audio/mp4', 'audio/mp4;codecs=mp4a.40.2']
+          .find(type => MediaRecorder.isTypeSupported(type));
+        if (!mimeType) {
+          supportNote.textContent = 'This browser cannot record MP4 audio with MediaRecorder. Use a browser with MP4 recording support.';
+          return;
+        }
+
+        isStartingRecording = true;
+        updateAudioButton();
+        supportNote.textContent = 'Preparing microphone and noise suppression…';
+        try {
+          microphoneStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              // This is a recorder, not a call: keep browser voice processing
+              // off so quiet sounds survive and RNNoise is the only filter.
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+              sampleRate: { ideal: 48000 },
+              channelCount: 1
+            }
+          });
+          // Constraints are requests; log the settings the browser applied.
+          console.info('Microphone audio settings:', microphoneStream.getAudioTracks()[0]?.getSettings());
+          recordingStream = aiNoiseSuppression.checked
+            ? await createProcessedStream(microphoneStream)
+            : microphoneStream;
+          recordingSession = {
+            mimeType,
+            automatic: autoSaveSections.checked,
+            timestamp: new Date().toISOString().replace(/[:.]/g, '-'),
+            part: 0,
+            savedParts: 0,
+            recorders: new Set(),
+            timeoutId: null,
+            stopping: false,
+            finishing: false,
+            error: null
+          };
+          startRecordingPart(recordingSession);
+          supportNote.textContent = aiNoiseSuppression.checked
+            ? 'Recording with RNNoise active… Press A again to stop and save.'
+            : 'Recording without AI suppression… Press A again to stop and save.';
+          if (recordingSession.automatic) {
+            supportNote.textContent += ' Auto-save is on: a separate MP4 downloads every 5 minutes.';
+          }
+        } catch (error) {
+          const message = error.name === 'NotAllowedError'
+            ? 'Microphone permission was denied. Allow microphone access and try again.'
+            : `Could not start recording: ${error.message}. Check that you are using localhost/HTTPS and that all vendor files are present.`;
+          if (recordingSession) {
+            stopRecordingSession(recordingSession, message);
+          } else {
+            await releaseAudio();
+            supportNote.textContent = message;
+          }
+        } finally {
+          isStartingRecording = false;
+          updateAudioButton();
+        }
+      }
+
+      audioToggle.addEventListener('click', toggleAudioRecording);
+
+      mainStart.addEventListener('click', start);
+      mainReset.addEventListener('click', reset);
+      document.querySelectorAll('[data-minutes]').forEach(button => {
+        button.addEventListener('click', () => setDuration(button.dataset.minutes));
+      });
+      document.getElementById('setCustom').addEventListener('click', () => {
+        setDuration(minutesInput.value);
+      });
+
+      async function openPictureInPicture() {
+        if (!('documentPictureInPicture' in window)) {
+          supportNote.textContent =
+            'Document Picture-in-Picture is not supported in this browser. Try the latest Chrome or Edge, or open this page on localhost/HTTPS.';
+          return;
+        }
+
+        if (pipWindow && !pipWindow.closed) {
+          pipWindow.focus();
+          return;
+        }
+
+        try {
+          pipWindow = await window.documentPictureInPicture.requestWindow({
+            width: 320,
+            height: 230
+          });
+
+          // Copy page styles so the floating document has its own layout.
+          document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
+            pipWindow.document.head.appendChild(node.cloneNode(true));
+          });
+
+          pipWindow.document.body.className = 'pip-body';
+          pipWindow.document.body.innerHTML = `
+            <section class="pip-card" aria-label="Floating focus timer">
+              <h1 class="pip-title">FOCUS TIMER</h1>
+              <div class="pip-time" id="pipTime" role="timer">25:00</div>
+              <p class="pip-status" id="pipStatus">Ready to focus</p>
+              <div class="pip-controls">
+                <button class="primary" id="pipStart">Start</button>
+                <button id="pipReset">Reset</button>
+                <button class="audio-button" id="pipAudioToggle" title="Start audio recording" aria-label="Start audio recording">A</button>
+              </div>
+              <div class="pip-small">A: record audio</div>
+            </section>
+          `;
+
+          pipElements = {
+            time: pipWindow.document.getElementById('pipTime'),
+            status: pipWindow.document.getElementById('pipStatus'),
+            start: pipWindow.document.getElementById('pipStart'),
+            reset: pipWindow.document.getElementById('pipReset')
+          };
+
+          pipElements.start.addEventListener('click', start);
+          pipElements.reset.addEventListener('click', reset);
+          pipAudioToggle = pipWindow.document.getElementById('pipAudioToggle');
+          pipAudioToggle.addEventListener('click', toggleAudioRecording);
+          updateAudioButton();
+          pipWindow.addEventListener('pagehide', () => {
+            pipWindow = null;
+            pipElements = null;
+            pipAudioToggle = null;
+            openPipButton.textContent = 'Open floating timer';
+          });
+
+          openPipButton.textContent = 'Focus floating timer';
+          render();
+        } catch (error) {
+          supportNote.textContent = `Could not open Picture-in-Picture: ${error.message}`;
+        }
+      }
+
+      openPipButton.addEventListener('click', openPictureInPicture);
+
+      // Refresh UI if the tab becomes visible again after background throttling.
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) render();
+      });
+
+      render();
+      updateAudioButton();
+    })();
+  </script>
+</body>
+</html>
